@@ -36,7 +36,7 @@ const STEPS: Step[] = [
       <>
         Simone lit le texte du PDF s’il existe, sinon le reconnaît par <strong>OCR</strong>.
         Chaque extrait s’ajoute au bloc-notes à droite et est <strong>copié automatiquement</strong>.
-        Vous exportez le tout en <code>.txt</code> ou <code>.md</code>.
+        Vous exportez le tout en <code>.txt</code>, en <code>.md</code>, en <strong>Word</strong> ou en <strong>PDF</strong>.
       </>
     ),
   },

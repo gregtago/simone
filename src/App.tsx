@@ -4,7 +4,7 @@ import { ocr } from './lib/ocr';
 import { looksLikeText, textLayerInRect } from './lib/extract';
 import { reflow } from './lib/reflow';
 import { preprocessForOcr, renderRegionForOcr, thumbnail } from './lib/ocr-image';
-import { exportCaptures, type ExportFormat } from './lib/exporter';
+import { exportCaptures, FORMAT_LABEL, type ExportFormat } from './lib/exporter';
 import { buildDocIndex, search, type Match, type PageIndex } from './lib/search';
 import { buildExtractPdf, pagesFileName, formatSize } from './lib/extractPages';
 import { pickSaveLocation, writeToHandle, downloadFile } from './lib/save';
@@ -441,9 +441,13 @@ export default function App() {
 
   const handleExport = async (format: ExportFormat) => {
     const docRefs = docs.map((d) => ({ id: d.id, name: d.name }));
-    const res = await exportCaptures(format, captures, docRefs, docLabels);
-    if (res === 'empty') showToast('Rien à exporter');
-    else if (res !== 'cancelled') showToast(`Export ${format === 'md' ? '.md' : '.txt'} enregistré`);
+    try {
+      const res = await exportCaptures(format, captures, docRefs, docLabels);
+      if (res === 'empty') showToast('Rien à exporter');
+      else if (res !== 'cancelled') showToast(`Export ${FORMAT_LABEL[format]} enregistré`);
+    } catch {
+      showToast('⚠ Échec de l’export');
+    }
   };
 
   const zoomStep = (dir: 1 | -1) => {
