@@ -44,8 +44,10 @@ IA ne parcourt seule des centaines de pages.
 - **Plusieurs PDF en onglets**, zoom, ordre de lecture reconstitué.
 - **Bloc-notes partagé + export.** Les extractions de tous les PDF ouverts
   s'accumulent dans le panneau de droite (chacune étiquetée `document · page`).
-  Un export en bas génère un fichier **`.txt` ou `.md`**, regroupé par document
-  puis par page, avec la méthode et le taux de confiance.
+  Un export en bas génère un fichier **`.txt` ou `.md`** (pour l'IA qui le
+  relira), **Word (`.docx`)** ou **PDF** (pour relire, imprimer ou verser au
+  dossier), regroupé par document puis par page, avec la méthode et le taux de
+  confiance. Le Word et le PDF sont composés sur le poste, comme le reste.
 
 - **Étiquettes.** Chaque extraction reçoit une étiquette qui qualifie
   l'information (« Immatriculation de la copropriété », « État civil —
@@ -77,6 +79,7 @@ npm run build      # build de production (typecheck + bundle)
 npm run preview    # sert le build
 npm run check:reflow  # contrôle les règles de recollage des mots coupés
 npm run check:extract # contrôle l'assemblage du texte natif (couches réelles)
+npm run check:export  # contrôle les exports Word et PDF
 ```
 
 ### Données OCR hors-ligne

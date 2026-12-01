@@ -123,6 +123,8 @@ export function CapturesPanel({
           <div className="panel-foot-actions">
             <button className="btn-ghost" onClick={() => onExport('txt')}>.txt</button>
             <button className="btn-ghost" onClick={() => onExport('md')}>.md</button>
+            <button className="btn-ghost" title="Document Word (.docx), à relire ou à reprendre" onClick={() => onExport('docx')}>Word</button>
+            <button className="btn-ghost" title="PDF, à imprimer ou à verser au dossier" onClick={() => onExport('pdf')}>PDF</button>
           </div>
         </div>
       )}

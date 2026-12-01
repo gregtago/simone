@@ -1,76 +1,21 @@
 import type { Capture } from './types';
-import { saveFile } from './save';
+import { pickSaveLocation, writeToHandle, downloadFile } from './save';
+import {
+  grouped, stamp, hasLabels, exportContent, LABEL_NOTE, METHOD_LABEL,
+  type DocRef, type DocLabels,
+} from './exportModel';
 
-export type ExportFormat = 'txt' | 'md';
+export type { DocRef, DocLabels };
 
-export interface DocRef {
-  id: string;
-  name: string;
-}
+export type ExportFormat = 'txt' | 'md' | 'docx' | 'pdf';
 
-/** Nature des documents (« Titre de propriété »…), par identifiant de document. */
-export type DocLabels = Record<string, string>;
-
-/** Préambule à l'intention de l'IA qui lira le fichier. */
-const LABEL_NOTE =
-  'Les mentions « Nature du document » et « Étiquette » ont été posées par le notaire : ' +
-  'elles qualifient l\'information extraite et priment sur toute déduction.';
-
-const METHOD_LABEL: Record<string, string> = {
-  texte: 'texte natif',
-  ocr: 'OCR',
-  erreur: 'erreur',
-  'en-cours': 'en cours',
+/** Libellé de chaque format, tel qu'il s'affiche (bouton, message). */
+export const FORMAT_LABEL: Record<ExportFormat, string> = {
+  txt: '.txt',
+  md: '.md',
+  docx: 'Word',
+  pdf: 'PDF',
 };
-
-/**
- * Regroupe les extractions par document (ordre d'ouverture), puis par page.
- * Les documents fermés mais dont des extractions subsistent sont conservés,
- * placés après les documents encore ouverts.
- */
-function grouped(captures: Capture[], docs: DocRef[], labels: DocLabels) {
-  const order = new Map<string, number>();
-  const names = new Map<string, string>();
-  docs.forEach((d, i) => {
-    order.set(d.id, i);
-    names.set(d.id, d.name);
-  });
-  let extra = docs.length;
-  for (const c of captures) {
-    if (!order.has(c.docId)) {
-      order.set(c.docId, extra++);
-      names.set(c.docId, c.docName);
-    }
-  }
-
-  const byDoc = new Map<string, Capture[]>();
-  for (const c of captures) {
-    if (!c.text) continue; // on n'exporte que les extractions abouties
-    const arr = byDoc.get(c.docId) ?? [];
-    arr.push(c);
-    byDoc.set(c.docId, arr);
-  }
-
-  return [...byDoc.entries()]
-    .sort((a, b) => (order.get(a[0])! - order.get(b[0])!))
-    .map(([docId, caps]) => ({
-      name: names.get(docId) ?? caps[0]?.docName ?? 'Document',
-      label: labels[docId]?.trim() || '',
-      caps: caps.sort((a, b) => a.page - b.page || a.createdAt - b.createdAt),
-    }));
-}
-
-function stamp(): string {
-  const now = new Date();
-  const fmt = new Intl.DateTimeFormat('fr-FR', {
-    day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
-  });
-  return fmt.format(now);
-}
-
-function hasLabels(captures: Capture[], labels: DocLabels): boolean {
-  return captures.some((c) => c.text && c.label?.trim()) || Object.values(labels).some((l) => l.trim());
-}
 
 export function buildText(captures: Capture[], docs: DocRef[], labels: DocLabels = {}): string {
   const groups = grouped(captures, docs, labels);
@@ -117,9 +62,19 @@ function fileStamp(): string {
 
 export type ExportResult = 'saved' | 'downloaded' | 'cancelled' | 'empty';
 
+const FILE_TYPES: Record<ExportFormat, { mime: string; ext: string }> = {
+  txt: { mime: 'text/plain', ext: '.txt' },
+  md: { mime: 'text/markdown', ext: '.md' },
+  docx: { mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', ext: '.docx' },
+  pdf: { mime: 'application/pdf', ext: '.pdf' },
+};
+
 /**
  * Génère le fichier d'export et l'enregistre (boîte « Enregistrer sous… » si
  * disponible, sinon téléchargement). Retourne 'empty' s'il n'y a rien à exporter.
+ *
+ * .txt et .md sont destinés à être relus par une IA ; Word et PDF sont la
+ * version à lire, imprimer ou verser au dossier. Même contenu, même ordre.
  */
 export async function exportCaptures(
   format: ExportFormat,
@@ -129,13 +84,30 @@ export async function exportCaptures(
 ): Promise<ExportResult> {
   const hasContent = captures.some((c) => c.text);
   if (!hasContent) return 'empty';
-  const base = `simone-extractions-${fileStamp()}`;
-  if (format === 'md') {
-    return saveFile(`${base}.md`, buildMarkdown(captures, docs, labels), 'text/markdown;charset=utf-8', {
-      'text/markdown': ['.md'],
-    });
+  const { mime, ext } = FILE_TYPES[format];
+  const name = `simone-extractions-${fileStamp()}${ext}`;
+
+  // Choix de l'emplacement PENDANT le clic, avant de composer le fichier (les
+  // modules Word et PDF sont chargés à la demande) : sinon l'activation
+  // utilisateur expire et le sélecteur ne s'ouvre plus.
+  const handle = await pickSaveLocation(name, mime, { [mime]: [ext] });
+  if (handle === 'cancelled') return 'cancelled';
+
+  let data: string | Uint8Array;
+  if (format === 'md') data = buildMarkdown(captures, docs, labels);
+  else if (format === 'txt') data = buildText(captures, docs, labels);
+  else if (format === 'docx') {
+    const { buildDocx } = await import('./exportDocx');
+    data = buildDocx(exportContent(captures, docs, labels));
+  } else {
+    const { buildPdf } = await import('./exportPdf');
+    data = await buildPdf(exportContent(captures, docs, labels));
   }
-  return saveFile(`${base}.txt`, buildText(captures, docs, labels), 'text/plain;charset=utf-8', {
-    'text/plain': ['.txt'],
-  });
+
+  if (handle) {
+    await writeToHandle(handle, data);
+    return 'saved';
+  }
+  downloadFile(name, data, typeof data === 'string' ? `${mime};charset=utf-8` : mime);
+  return 'downloaded';
 }
